@@ -1,0 +1,17 @@
+name: ekstrak
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  ekstrak:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          unzip -o portofolio-punggs-v3.zip
+          rm portofolio-punggs-v3.zip
+          git config user.name "PunggsAio"
+          git config user.email "CsPunggs@gmail.com"
+          git add -A
+          git commit -m "ekstrak portofolio"
+          git push

@@ -1,9 +1,26 @@
 const crypto = require('crypto');
-const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+// Vercel kadang menambah awalan di nama variabel (mis. STORAGE_KV_REST_API_URL)
+const env = (...ends) => {
+  for (const end of ends) {
+    const k = Object.keys(process.env).find(n => n.endsWith(end) && process.env[n]);
+    if (k) return process.env[k];
+  }
+};
+const URL_ = env('KV_REST_API_URL', 'UPSTASH_REDIS_REST_URL');
+const TOKEN = env('KV_REST_API_TOKEN', 'UPSTASH_REDIS_REST_TOKEN');
+const TCP = env('REDIS_URL', 'KV_URL');
+let client;
 
 async function redis(...cmd) {
-  if (!URL_ || !TOKEN) throw new Error('Database belum disambungkan');
+  if (!URL_ || !TOKEN) {
+    if (!TCP) throw new Error('Database belum disambungkan');
+    if (!client) {
+      const c = require('redis').createClient({ url: TCP, socket: { connectTimeout: 5000, reconnectStrategy: false } });
+      c.on('error', () => { client = undefined; });
+      client = c.connect().then(() => c).catch(e => { client = undefined; throw e; });
+    }
+    return (await client).sendCommand(cmd.map(String));
+  }
   const r = await fetch(URL_, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` }, body: JSON.stringify(cmd) });
   const j = await r.json();
   if (j.error) throw new Error(j.error);

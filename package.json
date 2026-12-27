@@ -1,1 +1,1 @@
-{ "name": "porto-punggs", "private": true, "engines": { "node": "22.x" } }
+{ "name": "porto-punggs", "private": true, "engines": { "node": "22.x" }, "dependencies": { "redis": "^4.7.0" } }

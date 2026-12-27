@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+<style>
+body{background:var(--pale)}
+main{max-width:560px;margin:auto;padding:2rem 1.25rem}
+h1{margin-bottom:1.25rem}
+.box{background:#fff;border-radius:20px;padding:1.25rem;margin-bottom:1rem;display:grid;gap:.75rem}
+.row{display:grid;gap:.5rem;border-bottom:2px solid var(--line);padding-bottom:.75rem}
+label{font-weight:700}
+#msg{position:sticky;bottom:0;padding:.75rem 0;font-weight:700}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <form id="login" class="box" hidden>
+    <h1>Login admin</h1>
+    <label for="pw">Password</label>
+    <input id="pw" type="password" autocomplete="current-password" required>
+    <button class="btn">Masuk</button>
+  </form>
+  <div id="panel" hidden>
+    <h1>Dashboard</h1>
+    <div class="box">
+      <h2>Project domain</h2>
+      <div id="list"></div>
+      <button class="btn ghost" id="add">Tambah domain</button>
+    </div>
+    <div class="box">
+      <label for="about">Teks tentang saya</label><textarea id="about" rows="4" placeholder="Kosongkan untuk pakai teks bawaan"></textarea>
+      <label for="photo">Foto profil</label><input id="photo" type="file" accept="image/*">
+      <label for="banner">Banner</label><input id="banner" type="file" accept="image/*">
+    </div>
+    <button class="btn" id="save">Simpan perubahan</button>
+    <button class="btn ghost" id="out">Keluar</button>
+  </div>
+  <p id="msg" role="status"></p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let data = {};
+const say = t => $('msg').textContent = t;
+async function api(url, method = 'GET', body) {
+  const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Gagal, coba lagi');
+  return j;
+}
+function row(p = {}) {
+  const d = document.createElement('div'); d.className = 'row';
+  d.innerHTML = '<input placeholder="contoh: domainku.com" aria-label="Domain"><input placeholder="Keterangan singkat" aria-label="Keterangan"><button type="button" class="btn ghost">Hapus</button>';
+  const [a, b] = d.querySelectorAll('input'); a.value = p.domain || ''; b.value = p.desc || '';
+  d.querySelector('button').onclick = () => d.remove();
+  $('list').append(d);
+}
+async function open_() {
+  data = await api('/api/data');
+  $('login').hidden = true; $('panel').hidden = false;
+  $('about').value = data.about || '';
+  $('list').textContent = ''; (data.projects || []).forEach(row);
+}
+const shrink = (file, max) => new Promise((ok, no) => {
+  const img = new Image();
+  img.onload = () => {
+    const s = Math.min(1, max / img.width, max / img.height), c = document.createElement('canvas');
+    c.width = img.width * s; c.height = img.height * s;
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+    let q = .82, out = c.toDataURL('image/jpeg', q);
+    while (out.length > 690000 && q > .3) out = c.toDataURL('image/jpeg', q -= .1);
+    out.length > 690000 ? no(new Error('Gambar terlalu besar, pakai yang lain')) : ok(out);
+  };
+  img.onerror = () => no(new Error('File gambar tidak bisa dibaca'));
+  img.src = URL.createObjectURL(file);
+});
+$('login').onsubmit = async e => {
+  e.preventDefault();
+  try { await api('/api/login', 'POST', { password: $('pw').value }); $('pw').value = ''; say(''); await open_(); }
+  catch (err) { say(err.message); }
+};
+$('add').onclick = () => row();
+$('save').onclick = async () => {
+  try {
+    say('Menyimpan…');
+    const projects = [...$('list').children].map(d => { const [a, b] = d.querySelectorAll('input'); return { domain: a.value, desc: b.value }; });
+    const next = { ...data, about: $('about').value, projects };
+    if ($('photo').files[0]) next.photo = await shrink($('photo').files[0], 500);
+    if ($('banner').files[0]) next.banner = await shrink($('banner').files[0], 1400);
+    data = await api('/api/data', 'POST', next);
+    say('Perubahan tersimpan');
+  } catch (err) { say(err.message); }
+};
+$('out').onclick = async () => { await api('/api/login', 'DELETE'); location.reload(); };
+api('/api/login').then(open_).catch(() => $('login').hidden = false);
+</script>
+</body>
+</html>
